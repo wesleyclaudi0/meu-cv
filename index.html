@@ -100,7 +100,7 @@ button:disabled{opacity:.6;cursor:default}
     </div>
     <div id="form"></div>
     <datalist id="lista-idiomas"></datalist>
-    <p class="hint">Dica: no diálogo de impressão escolha “Salvar como PDF” e papel A4. Seus dados ficam só neste navegador.</p>
+    <p class="hint">Dica: no diálogo de impressão escolha “Salvar como PDF” e papel A4. Seus dados ficam salvos neste navegador. Ao analisar o currículo, o conteúdo dele e da vaga é enviado à Anthropic (IA).</p>
   </aside>
   <main class="preview-wrap"><div class="page" id="cv"></div></main>
 </div>
@@ -349,7 +349,7 @@ function curriculoParaIA(){
     projetos:D.projetos.map(p=>({nome:p.nome,descricao:p.descricao}))};
 }
 async function analisarComIA(){
-  iaCarregando=true; iaErro=''; ia=null; renderForm();
+  iaCarregando=true; iaErro=''; ia=null; ultimaNota=null; renderForm();
   try{
     const r=await fetch(API_IA+'/analisar',{method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({curriculo:curriculoParaIA(),vaga:vagaTxt}),signal:AbortSignal.timeout(90000)});
@@ -359,13 +359,13 @@ async function analisarComIA(){
   }catch(e){
     iaErro=(e.name==='TypeError'||e.name==='TimeoutError'||e.name==='SyntaxError')?'Não consegui falar com o servidor de IA. Tente de novo.':e.message;
   }
+  if(iaErro) ultimaNota=calcularNota(); // reserva: nota por regras
   iaCarregando=false; renderForm();
 }
 const topicoExiste=t=>D.experiencias.some(e=>linhas(e.pontos).includes(String(t).trim()));
 function blocoIA(){
-  if(!API_IA) return '';
   let res='';
-  if(iaErro) res=`<p class="erro">${esc(iaErro)}</p>`;
+  if(iaErro) res=`<p class="erro">${esc(iaErro)} Abaixo está a nota rápida, por regras fixas.</p>`;
   if(ia){
     const lim=(n,max)=>Math.max(0,Math.min(max,Number(n)||0));
     const lista=(t,a)=>a&&a.length?`<b>${t}</b><ul class="sug">${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
@@ -381,9 +381,7 @@ function blocoIA(){
         ${t.pergunta?`<br><i>${esc(t.pergunta)}</i>`:''}${topicoExiste(t.original)&&!/[[\]]/.test(t.sugestao)?`<br><button data-ia="${i}">Trocar este tópico</button>`:''}</div>`).join(''):''}
       <p class="hint">A IA pode errar. Confira cada sugestão e só use o que for verdade.</p>`;
   }
-  return `<div class="ia"><b>Análise com IA</b>
-    <p class="hint">Ao analisar, o conteúdo do currículo e da vaga é enviado à Anthropic. Nome, telefone, e-mail e links não são enviados (a menos que apareçam dentro dos textos).</p>
-    <button class="primary" id="btnIA" ${iaCarregando?'disabled':''}>${iaCarregando?'Analisando…':'Analisar com IA'}</button>${res}</div>`;
+  return res&&`<div class="ia">${res}</div>`;
 }
 function aplicarIA(qual){
   if(qual==='resumo') D.resumo=ia.resumo_sugerido;
@@ -406,13 +404,14 @@ function boxNota(aberto){
         <tr><td colspan="2"><div class="bar"><i style="width:${Math.round(r.pts/r.max*100)}%"></i></div></td></tr>`).join('')}</table>
       <b style="font-size:13px">O que melhorar</b>
       ${ultimaNota.sug.length?`<ul class="sug">${ultimaNota.sug.map(r=>`<li><b>${esc(r.nome)}:</b> ${esc(r.dica)}</li>`).join('')}</ul>`:'<p class="hint">Nenhuma sugestão: seu currículo está muito bem nos critérios avaliados.</p>'}
-      ${blocoVaga()}<p class="hint">Estimativa baseada em boas práticas, não é a nota oficial de nenhum sistema. Edite o currículo e clique em “Gerar nova nota”.</p>`;
+      ${blocoVaga()}<p class="hint">Estimativa baseada em boas práticas, não é a nota oficial de nenhum sistema. Edite o currículo e clique em “Analisar novamente”.</p>`;
   }
   return `<details ${aberto?'open':''}><summary>Nota ATS</summary><div class="sec">
-    <div class="beta"><b>Em fase de testes</b> ${API_IA?'A nota rápida usa regras fixas; a análise com IA está em fase de testes. As duas podem errar.':'Esta nota usa regras fixas e pode errar. Uma nova versão, integrada com IA, está a caminho para resultados melhores.'}</div>
+    <div class="beta"><b>Em fase de testes</b> A análise é feita por IA e pode errar. Confira as sugestões antes de usar.</div>
     <p class="hint" style="font-size:12px;margin-top:0"><b>O que é ATS?</b> É o <i>Applicant Tracking System</i>, o software que empresas (como Gupy e Kenoby) usam para ler, organizar e filtrar currículos antes de um recrutador ver. Ele extrai o texto do PDF e busca dados e palavras-chave; por isso estrutura simples, datas claras e termos iguais aos da vaga ajudam.</p>
-    <label>Descrição da vaga (opcional)</label><textarea id="vagaTxt" placeholder="Cole aqui o texto da vaga para ver quais palavras-chave faltam no currículo">${esc(vagaTxt)}</textarea>
-    <p style="margin:8px 0"><button class="primary" id="btnNota">${ultimaNota?'Gerar nova nota':'Gerar nota'}</button></p>${res}${blocoIA()}</div></details>`;
+    <label>Descrição da vaga (opcional)</label><textarea id="vagaTxt" placeholder="Cole aqui o texto da vaga para comparar o currículo com a vaga">${esc(vagaTxt)}</textarea>
+    <p style="margin:8px 0"><button class="primary" id="btnNota" ${iaCarregando?'disabled':''}>${iaCarregando?'Analisando…':ia||ultimaNota?'Analisar novamente':'Analisar currículo'}</button></p>
+    <p class="hint">O conteúdo do currículo e da vaga é enviado à Anthropic. Nome, telefone, e-mail e links não são enviados (a menos que apareçam dentro dos textos).</p>${blocoIA()}${res}</div></details>`;
 }
 
 function renderCV(){
@@ -467,9 +466,8 @@ $('#form').addEventListener('input',e=>{
 });
 $('#form').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
-  if(b.id==='btnIA'){ analisarComIA(); return; }
+  if(b.id==='btnNota'){ analisarComIA(); return; }
   if(b.dataset.ia){ aplicarIA(b.dataset.ia); return; }
-  if(b.id==='btnNota'){ b.closest('details').open=true; ultimaNota=calcularNota(); renderForm(); return; }
   const l=b.dataset.l, i=+b.dataset.i;
   if(b.dataset.add){
     const s=SECOES.find(s=>s.lista===b.dataset.add); D[s.lista].push({...s.novo});
