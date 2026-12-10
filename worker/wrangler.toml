@@ -1,0 +1,17 @@
+name = "meu-cv"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# A chave NÃO fica aqui. Use: npx wrangler secret put ANTHROPIC_API_KEY
+[vars]
+ORIGEM_PERMITIDA = "https://wesleyclaudi0.github.io"
+LIMITE_POR_PESSOA = "5"
+LIMITE_TOTAL = "50"
+
+[[durable_objects.bindings]]
+name = "LIMITE"
+class_name = "Limite"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limite"]
